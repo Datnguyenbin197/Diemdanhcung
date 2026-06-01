@@ -7,7 +7,7 @@ from camera_ai import FaceRecognizer
 
 st.set_page_config(page_title="Trung Tâm Điều Khiển AI", page_icon="🚀", layout="wide")
 
-st.title("🚀 Hệ Thống Quản Trị Điểm Danh AI v2.0")
+st.title("🚀 Hệ Thống Quản Trị Điểm Danh AI")
 st.markdown("---")
 
 # --- SIDEBAR: CÀI ĐẶT CA HỌC ---
@@ -33,22 +33,12 @@ with col_stats:
         c1.metric("Tổng sinh viên quản lý", total_sv)
         c2.metric("Số lượng lớp học", total_lops)
 
-        # 💡 ĐÂY LÀ VŨ KHÍ BÍ MẬT DÀNH CHO BẠN
-        st.markdown("---")
-        st.markdown("**🛠️ Công cụ Test Hệ Thống**")
-        if st.button("🗑️ Xóa toàn bộ dữ liệu điểm danh HÔM NAY", type="secondary"):
-            cursor = conn.cursor()
-            ngay_hien_tai = datetime.now().strftime("%Y-%m-%d")
-            cursor.execute("DELETE FROM DiemDanh WHERE ngay=?", (ngay_hien_tai,))
-            conn.commit()
-            st.success("✅ Đã xóa sạch lịch sử quét mặt hôm nay! Cứ thoải mái test lại ca học mới nhé.")
-            
         conn.close()
     except Exception as e:
         st.info("Chưa có dữ liệu sinh viên trong Database.")
 
 with col_ai:
-    st.subheader("🧠 Trạng thái AI (YOLOv8)")
+    st.subheader("🧠 Trạng thái AI")
     if os.path.exists("trained_data.pkl"):
         st.success("✅ AI: Đã sẵn sàng nhận diện")
     else:
