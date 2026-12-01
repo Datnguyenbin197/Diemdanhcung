@@ -7,22 +7,7 @@ from PIL import Image
 
 from ai.face_engine import FaceEngine
 from db.database import DatabaseManager
-from ui.theme import (
-    apply_custom_theme,
-    render_hero,
-    render_role_badge,
-    render_sidebar_brand,
-    render_stat_card,
-)
-
-st.set_page_config(
-    page_title="Điểm Danh Bằng Hình Ảnh",
-    page_icon="📸",
-    layout="wide",
-)
-
-apply_custom_theme()
-render_sidebar_brand()
+from ui.theme import render_hero, render_role_badge, render_stat_card
 
 render_hero(
     title="📸 Điểm Danh Bằng Hình Ảnh",
@@ -51,6 +36,16 @@ with col_left:
             value=0.40,
             step=0.01,
             help="Gợi ý: 0.35 – 0.42 cho ảnh chụp xa đông người; 0.45 – 0.55 cho ảnh chụp gần.",
+        )
+        deep_scan = st.checkbox(
+            "🔭 Quét kỹ ảnh chụp xa / đông người",
+            value=True,
+            help="Chia ảnh thành các vùng chồng lấn để bắt rõ khuôn mặt nhỏ ở hàng sau.",
+        )
+        compact_labels = st.checkbox(
+            "🏷️ Đánh số gọn (#1, #2...) trên ảnh",
+            value=False,
+            help="Tránh nhãn tên dài đè lên khuôn mặt người đứng phía dưới trong ảnh đông.",
         )
 
 with col_right:
@@ -109,10 +104,14 @@ if uploaded_images and scan_clicked:
                     img_rgb,
                     known_entries,
                     similarity_threshold=similarity_threshold,
+                    deep_scan=deep_scan,
+                    compact_labels=compact_labels,
                 )
                 annotated_results.append((f"Ảnh {idx}", res))
                 for person in res["recognized"]:
-                    all_recognized[person["id"]] = person
+                    prev = all_recognized.get(person["id"])
+                    if prev is None or person["similarity"] > prev["similarity"]:
+                        all_recognized[person["id"]] = person
 
         st.session_state["scan_results"] = {
             "ngay": ngay_cung.strftime("%Y-%m-%d"),
@@ -154,42 +153,80 @@ if scan_data:
                 )
 
     st.markdown("<div style='height: 0.8rem'></div>", unsafe_allow_html=True)
-    st.subheader("👥 Danh sách người có mặt trong ảnh")
-    if not recognized_list:
-        st.info("Không nhận diện được thành viên nào khớp với dữ liệu đã lưu.")
-    else:
-        with st.container(border=True):
-            badges_html = " ".join(
-                f"<span style='display:inline-flex;align-items:center;gap:6px;margin:4px 6px 4px 0;"
-                f"padding:6px 12px;border-radius:10px;background:rgba(15,23,42,0.7);"
-                f"border:1px solid rgba(148,163,184,0.22);'>"
-                f"<b style='color:#F8FAFC'>{p['ten']}</b> {render_role_badge(p['thanh_phan'])}"
-                f"</span>"
-                for p in recognized_list
-            )
-            st.markdown(badges_html, unsafe_allow_html=True)
+    st.subheader("👥 Xác nhận danh sách điểm danh")
+    with st.container(border=True):
+        recognized_ids = {p["id"] for p in recognized_list}
 
+        if recognized_list:
+            badges_parts = []
+            for p in recognized_list:
+                tag_html = f"<code style='color:#FCD34D'>{p['tag']}</code> " if p.get("tag") else ""
+                badges_parts.append(
+                    f"<span style='display:inline-flex;align-items:center;gap:6px;margin:4px 6px 4px 0;"
+                    f"padding:6px 12px;border-radius:10px;background:rgba(15,23,42,0.7);"
+                    f"border:1px solid rgba(148,163,184,0.22);'>"
+                    f"{tag_html}<b style='color:#F8FAFC'>{p['ten']}</b> {render_role_badge(p['thanh_phan'])}"
+                    f"<span style='font-size:0.78rem;color:#94A3B8'>{p.get('similarity_pct', 0)}%</span>"
+                    f"</span>"
+                )
+            st.markdown(" ".join(badges_parts), unsafe_allow_html=True)
             st.markdown("<div style='height: 0.6rem'></div>", unsafe_allow_html=True)
-            df_res = pd.DataFrame(
+
+            df_confirm = pd.DataFrame(
                 [
                     {
-                        "STT": idx,
+                        "ID": p["id"],
+                        "Chọn": True,
+                        "Nhãn": p.get("tag") or f"#{idx}",
                         "Tên": p["ten"],
                         "Thành phần": p["thanh_phan"],
+                        "Độ giống (%)": p.get("similarity_pct", 0.0),
                     }
                     for idx, p in enumerate(recognized_list, start=1)
                 ]
             )
-            st.dataframe(df_res, use_container_width=True, hide_index=True)
-
-            if st.button(
-                f"💾 Lưu điểm danh cho ngày {scan_data['ngay']}",
-                type="primary",
+            edited_confirm = st.data_editor(
+                df_confirm,
+                column_config={
+                    "ID": None,
+                    "Chọn": st.column_config.CheckboxColumn("Có mặt", default=True),
+                    "Nhãn": st.column_config.TextColumn("Nhãn", disabled=True),
+                    "Tên": st.column_config.TextColumn("Tên", disabled=True),
+                    "Thành phần": st.column_config.TextColumn("Thành phần", disabled=True),
+                    "Độ giống (%)": st.column_config.NumberColumn("Độ giống (%)", format="%.1f%%", disabled=True),
+                },
+                hide_index=True,
                 use_container_width=True,
-            ):
-                ids = [p["id"] for p in recognized_list]
-                added = db.mark_attendance(ids, scan_data["ngay"], ghi_chu="AI quét ảnh")
-                st.success(
-                    f"✅ Đã lưu điểm danh cho {len(ids)} người vào ngày {scan_data['ngay']} "
-                    f"(thêm mới {added} lượt)."
-                )
+                key="confirm_attendance_editor",
+            )
+            checked_ids = [
+                int(row["ID"])
+                for _, row in edited_confirm.iterrows()
+                if bool(row["Chọn"])
+            ]
+        else:
+            st.info("AI chưa nhận diện được thành viên nào trong ảnh. Bạn có thể chọn bổ sung thủ công bên dưới.")
+            checked_ids = []
+
+        # Thêm bổ sung người bị AI bỏ sót
+        all_members = db.list_members()
+        missing_members = [m for m in all_members if m["id"] not in recognized_ids]
+        extra_options = {f"{m['ten']} ({m['thanh_phan']})": m["id"] for m in missing_members}
+        extra_selected = st.multiselect(
+            "➕ Thêm bổ sung thành viên bị AI bỏ sót (nếu có):",
+            options=list(extra_options.keys()),
+        )
+        extra_ids = [extra_options[label] for label in extra_selected]
+
+        final_ids = sorted(set(checked_ids + extra_ids))
+        if st.button(
+            f"💾 Lưu điểm danh cho {len(final_ids)} người (ngày {scan_data['ngay']})",
+            type="primary",
+            use_container_width=True,
+            disabled=not bool(final_ids),
+        ):
+            added = db.mark_attendance(final_ids, scan_data["ngay"], ghi_chu="AI quét ảnh")
+            st.success(
+                f"✅ Đã lưu điểm danh cho {len(final_ids)} người vào ngày {scan_data['ngay']} "
+                f"(thêm mới {added} lượt)."
+            )

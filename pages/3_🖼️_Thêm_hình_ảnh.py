@@ -1,26 +1,11 @@
 import os
 
-import numpy as np
 import pandas as pd
 import streamlit as st
-from PIL import Image
 
-from ai.face_engine import FaceEngine
-from db.database import DatabaseManager, THANH_PHAN_LIST, sanitize_filename_part
-from ui.theme import (
-    apply_custom_theme,
-    render_hero,
-    render_sidebar_brand,
-)
-
-st.set_page_config(
-    page_title="Thêm Hình Ảnh Khuôn Mặt",
-    page_icon="🖼️",
-    layout="wide",
-)
-
-apply_custom_theme()
-render_sidebar_brand()
+from ai.face_engine import FaceEngine, save_member_photos
+from db.database import DatabaseManager, THANH_PHAN_LIST
+from ui.theme import render_hero
 
 render_hero(
     title="🖼️ Thêm Hình Ảnh Dữ Liệu Khuôn Mặt",
@@ -84,27 +69,10 @@ with col_form:
                         st.stop()
 
                     tv_id = db.add_or_get_member(ten, thanh_phan)
-                    next_idx = db.get_next_image_index(tv_id, ten, DATA_DIR)
-                    safe_ten = sanitize_filename_part(ten)
-
-                    saved_files = []
-                    errors = []
-
                     with st.spinner("🤖 AI đang trích xuất đặc trưng khuôn mặt..."):
-                        for img_file in images_input:
-                            pil_img = Image.open(img_file).convert("RGB")
-                            img_rgb = np.array(pil_img)
-                            encoding, err_msg = engine.extract_single_face_encoding(img_rgb)
-                            if encoding is None:
-                                errors.append(f"{getattr(img_file, 'name', 'Ảnh')}: {err_msg}")
-                                continue
-
-                            filename = f"{safe_ten}_{next_idx}.jpg"
-                            file_path = os.path.join(DATA_DIR, filename)
-                            pil_img.save(file_path, format="JPEG")
-                            db.add_face(tv_id, file_path, encoding)
-                            saved_files.append(filename)
-                            next_idx += 1
+                        saved_files, errors = save_member_photos(
+                            db, engine, tv_id, ten, images_input, DATA_DIR
+                        )
 
                     if saved_files:
                         st.success(

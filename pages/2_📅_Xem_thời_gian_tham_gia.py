@@ -8,22 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from db.database import DatabaseManager, THANH_PHAN_LIST
-from ui.theme import (
-    ROLE_STYLES,
-    apply_custom_theme,
-    render_hero,
-    render_sidebar_brand,
-    render_stat_card,
-)
-
-st.set_page_config(
-    page_title="Xem Thời Gian Tham Gia",
-    page_icon="📅",
-    layout="wide",
-)
-
-apply_custom_theme()
-render_sidebar_brand()
+from ui.theme import ROLE_STYLES, render_hero, render_stat_card
 
 render_hero(
     title="📅 Thời Gian Tham Gia Cúng Cầu Nguyện",
@@ -113,6 +98,12 @@ def build_excel_bytes(year: int, month: int, summary: dict) -> bytes:
     return output.getvalue()
 
 
+def _style_checkmark(val: str) -> str:
+    if val == "✓":
+        return "background-color: rgba(16, 185, 129, 0.24); color: #6EE7B7; font-weight: 700; text-align: center;"
+    return ""
+
+
 db = DatabaseManager()
 today = date.today()
 
@@ -187,9 +178,20 @@ for tab, tp in zip(tabs, THANH_PHAN_LIST):
             edit_rows.append(e_row)
 
         df_view = pd.DataFrame(view_rows)
+        styled_view = df_view.style.map(_style_checkmark, subset=day_cols)
+        view_col_config = {
+            "Tên": st.column_config.TextColumn("Tên", pinned=True),
+            "Tổng": st.column_config.NumberColumn("Tổng", pinned=True),
+        }
+
         with st.container(border=True):
             st.subheader(f"Bảng điểm danh tháng {int(selected_month):02d}/{int(selected_year)} — {tp}")
-            st.dataframe(df_view, use_container_width=True, hide_index=True)
+            st.dataframe(
+                styled_view,
+                column_config=view_col_config,
+                use_container_width=True,
+                hide_index=True,
+            )
 
             edit_key = f"edit_mode_{tp}"
             if st.button(f"✏️ Chỉnh sửa trực tiếp ({tp})", key=f"btn_edit_{tp}"):
@@ -200,7 +202,7 @@ for tab, tp in zip(tabs, THANH_PHAN_LIST):
                 df_edit = pd.DataFrame(edit_rows)
                 col_config = {
                     "ID": None,
-                    "Tên": st.column_config.TextColumn("Tên", disabled=True),
+                    "Tên": st.column_config.TextColumn("Tên", disabled=True, pinned=True),
                 }
                 for d_col in day_cols:
                     col_config[d_col] = st.column_config.CheckboxColumn(d_col, default=False)

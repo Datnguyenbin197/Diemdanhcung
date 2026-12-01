@@ -153,6 +153,29 @@ def apply_custom_theme() -> None:
         [data-testid="stImage"] img {
             border-radius: 10px;
         }
+
+        /* Tối ưu giao diện trên màn hình điện thoại */
+        @media (max-width: 768px) {
+            .block-container {
+                padding-top: 0.9rem;
+                padding-left: 0.85rem;
+                padding-right: 0.85rem;
+            }
+            .hero-box {
+                padding: 1.05rem 1.15rem;
+                border-radius: 12px;
+            }
+            .hero-title {
+                font-size: 1.35rem;
+            }
+            .stat-card {
+                padding: 0.85rem 1rem;
+                margin-bottom: 0.4rem;
+            }
+            .stat-value {
+                font-size: 1.45rem;
+            }
+        }
         </style>
         """,
         unsafe_allow_html=True,
